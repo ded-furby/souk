@@ -2,7 +2,7 @@
 // Jewellery GLBs are built in tools/jewellery (metres, front faces +Z). The missing piece of the story is the
 // Floral Ear Cuff (assets/models/collection/floral-ear-cuff.glb). Its named parts — cuff, beads, buds,
 // leaf_01…, flower_01… — each have their origin at the point where they attach, so they can be assembled.
-import { Box3, CatmullRomCurve3, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { Box3, BufferGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
 
 const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1), _q = new Quaternion();
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -276,6 +276,175 @@ export function dressSouk({ props, group, rows, bays, left, right, M, seed = 130
     stall(1, z, right[t]);
   });
   return kp;
+}
+
+// ---------- A richer souk (client revision: "rich, lively and visually abundant rather than empty") ----------
+// Adds, per open stall bay: a carved, lobed arch across the shop front; a cluster of small hanging lanterns (one
+// instanced mesh for all of them, through the builder); layered rugs on the floor; brass and copper plates or a
+// hanging carpet on the bare back wall; a back row of goods on the tables and pots beneath them. Along the lane:
+// geometric tile panels on every pier and strings of bunting between the beams.
+// Everything here is static, so the souk's merge pass (L() in app.js) folds it into a handful of draw calls; none of
+// it casts shadows. Returns extra warm light candidates for the light pool.
+const BUNTING = ['#a5503a', '#c99a52', '#2c3a55', '#e6d3b0', '#2f6b6a', '#6e2232'];
+
+function findMaterial(props, name) {
+  let found = null;
+  for (const scene of Object.values(props || {}))
+    scene.traverse((m) => { if (!found && m.isMesh && m.material?.name === name) found = m.material; });
+  return found;
+}
+
+// Zellige: eight-pointed stars in cobalt and teal on cream, with terracotta crosses between them.
+function tileMaterial() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d9c7a3';
+  g.fillRect(0, 0, 256, 256);
+  const star = (x, y, R, fill) => {
+    g.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + Math.PI / 8, rr = i % 2 ? R * 0.62 : R;
+      g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    g.closePath(); g.fillStyle = fill; g.fill();
+  };
+  for (const [x, y] of [[0, 0], [256, 0], [0, 256], [256, 256], [128, 128]]) star(x, y, 62, '#2a4373'), star(x, y, 34, '#2f7d78'), star(x, y, 13, '#d9c7a3');
+  for (const [x, y] of [[128, 0], [0, 128], [256, 128], [128, 256]]) {
+    g.fillStyle = '#a5503a';
+    g.fillRect(x - 22, y - 7, 44, 14); g.fillRect(x - 7, y - 22, 14, 44);
+  }
+  g.strokeStyle = 'rgba(80,60,40,0.35)'; g.lineWidth = 2;
+  for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  // a slightly dimmed tint so the tiles sit with the old stone instead of glowing white
+  return new MeshStandardMaterial({ name: 'Zellige', map: t, color: '#d8ccb4', roughness: 0.32, metalness: 0 });
+}
+
+// A shop-front valance: a panel `w` wide and `h` tall with a lobed pointed arch cut from its lower edge.
+function archGeometry(w, h) {
+  const s = new Shape(), hw = w / 2, a = hw - 0.06, rise = h - 0.09, pts = [];
+  // pointed arch from the right spring to the apex, as two circular arcs, then flattened to the panel's height
+  const k = 0.45, R = a * (1 + k), top = Math.acos(k / (1 + k));
+  for (let i = 0; i <= 24; i++) {
+    const t = (i / 24) * top, x = -a * k + R * Math.cos(t), y = R * Math.sin(t);
+    pts.push([x, y]);
+  }
+  const ymax = pts[pts.length - 1][1];
+  const right = pts.map(([x, y], i) => {
+    // seven lobes along the whole arch (cusps point into the opening)
+    const u = i / 24, lobe = Math.abs(Math.sin(u * Math.PI * 3.5)) ** 0.6 * 0.055;
+    return [x - lobe * (x / a), (y / ymax) * rise - lobe];
+  });
+  s.moveTo(-hw, 0); s.lineTo(-hw, h); s.lineTo(hw, h); s.lineTo(hw, 0); s.lineTo(a, 0);
+  for (const [x, y] of right) s.lineTo(x, Math.max(0, y));
+  for (let i = right.length - 2; i >= 0; i--) s.lineTo(-right[i][0], Math.max(0, right[i][1]));
+  s.lineTo(-a, 0); s.closePath();
+  const g = new ExtrudeGeometry(s, { depth: 0.07, bevelEnabled: false, curveSegments: 1 });
+  g.translate(0, 0, -0.035);
+  return g;
+}
+
+// Bunting: a sagging string with pennants of alternating colours; one geometry per colour.
+function buntingGeometry(x0, x1, y, z, sag, n) {
+  const per = BUNTING.map(() => []);
+  for (let i = 0; i < n; i++) {
+    const t0 = (i + 0.15) / n, t1 = (i + 0.85) / n, tm = (t0 + t1) / 2;
+    const yAt = (t) => y - sag * 4 * t * (1 - t);
+    const xa = x0 + (x1 - x0) * t0, xb = x0 + (x1 - x0) * t1, xm = x0 + (x1 - x0) * tm;
+    per[i % BUNTING.length].push(xa, yAt(t0), z, xm, yAt(tm) - 0.2, z, xb, yAt(t1), z);
+  }
+  return per.map((p) => {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(p, 3));
+    g.setAttribute('uv', new Float32BufferAttribute(new Float32Array((p.length / 3) * 2), 2));
+    g.computeVertexNormals();
+    return g;
+  });
+}
+
+export function enrichSouk(B, { M, props, group, rows, bays, left, right, seed = 2024 }) {
+  const r = rng(seed), out = { lights: [] };
+  const face = (s) => (s < 0 ? Math.PI / 2 : -Math.PI / 2);
+  const add = (geo, mat, x, y, z, rotY = 0) => {
+    const m = new Mesh(geo, mat);
+    m.position.set(x, y, z); m.rotation.y = rotY; m.castShadow = false; m.receiveShadow = true;
+    group.add(m);
+    return m;
+  };
+  const prop = (id, x, y, z, rotY, scale = 1) => {
+    const src = props?.[id];
+    if (!src) return null;
+    const o = src.clone(true);
+    o.position.set(x, y, z); o.rotation.y = rotY; o.scale.setScalar(scale);
+    o.traverse((m) => m.isMesh && (m.castShadow = false));
+    group.add(o);
+    return o;
+  };
+  const tiles = tileMaterial();
+  const plates = [findMaterial(props, 'EngravedBrass') || M.brass, findMaterial(props, 'EngravedCopper') || M.copper, M.brass];
+  const floorRugs = [M.rug, findMaterial(props, 'CarpetRed'), findMaterial(props, 'CarpetIndigo')].filter(Boolean);
+  const hangs = [M.bannerKilim, M.bannerBorder, M.bannerIndigo, M.rugHang].filter(Boolean);
+  const pennants = BUNTING.map((c) => new MeshStandardMaterial({ name: 'Bunting', color: c, roughness: 0.9, side: 2 }));
+  const arch = archGeometry(3.54, 0.66);
+  const plateGeo = (rad) => new CylinderGeometry(rad, rad * 0.94, 0.025, 28).rotateZ(Math.PI / 2);
+
+  bays.forEach((zc, t) => {
+    for (const s of [-1, 1]) {
+      const type = (s < 0 ? left : right)[t];
+      if (!type || type === 'shut') continue;
+      const tx = s * 2.95;
+
+      // carved lobed arch across the shop front, tucked under the stall's cloth banner
+      add(arch, M.carved, s * 2.72, 2.3, zc, face(s));
+
+      // small lanterns hanging just inside the arch (the lantern stall already has fourteen)
+      if (type !== 'lanterns')
+        for (let i = 0; i < 3; i++) {
+          const z = zc + (i - 1) * 1.15 + (r() - 0.5) * 0.3, y = 2.12 + r() * 0.32;
+          B.lantern(s * (2.92 + (r() - 0.5) * 0.12), y, z, 0.5 + r() * 0.18, 2.95 - y);
+        }
+      out.lights.push({ position: new Vector3(s * 2.9, 2.2, zc), color: '#ffb35e', intensity: 1.3, distance: 3.6, flicker: true });
+
+      // layered rugs at the stall front (textile and cushion stalls already have their own carpet there)
+      if (type !== 'textiles' && type !== 'cushions') {
+        B.rug(s * 2.2, 0.002, zc + (r() - 0.5) * 0.3, 2.3, 1.15, Math.PI / 2 + (r() - 0.5) * 0.08, group, floorRugs[t % floorRugs.length]);
+        if (r() < 0.6) B.rug(s * 2.05, 0.008, zc + (r() - 0.5) * 0.8, 1.3, 0.8, Math.PI / 2 + (r() - 0.5) * 0.5, group, floorRugs[(t + 1) % floorRugs.length]);
+      }
+
+      // the bare back wall: a hanging carpet where there is room, otherwise a row of hammered plates up high
+      if (type === 'charms' || type === 'pearls') {
+        B.banner(s * 4.86, 3.15, zc, 1.9, 2.0, hangs[t % hangs.length], face(s), group);
+        for (const dz of [-1.35, 1.35]) add(plateGeo(0.2), plates[(t + 1) % 3], s * 4.87, 2.55, zc + dz);
+      } else if (type !== 'textiles' && type !== 'cushions') {
+        const y = type === 'gold' ? 3.12 : 2.98;
+        [[-1.15, 0.2], [0, 0.29], [1.15, 0.2]].forEach(([dz, rad], k) => add(plateGeo(rad), plates[(t + k) % 3], s * 4.87, y, zc + dz));
+      }
+
+      // a back row of goods on the tables, and pots underneath
+      if (type === 'ceramics')
+        ['prop-bowl-a', 'prop-bowl-b', 'prop-bowl-a'].forEach((id, k) => prop(id, tx + s * 0.22, 0.86, zc - 1.15 + k * 1.15, face(s) + r() * 6, 0.9));
+      if (type === 'brass')
+        ['prop-tray', 'prop-oil-lamp'].forEach((id, k) => prop(id, tx + s * 0.2, 0.86, zc - 0.55 + k * 1.1, face(s) + (r() - 0.5), 0.9));
+      if (type === 'ceramics' || type === 'brass' || type === 'charms') {
+        const mats = type === 'brass' ? [M.brass, M.copper, M.brassDark] : [M.clay, M.ceramicTeal, M.ceramicOchre];
+        for (let k = 0; k < 3; k++) B.vase(tx + (r() - 0.5) * 0.25, 0, zc - 1 + k, k % 2 ? 0 : 3, 0.9 + r() * 0.4, mats[k % 3], group);
+      }
+    }
+  });
+
+  // tile panels on the face of every pier, and bunting between the beams across the lane
+  const panel = new PlaneGeometry(0.6, 1.05);
+  panel.attributes.uv.array.forEach((v, i, a) => (a[i] = i % 2 ? v * 3.5 : v * 2));
+  rows.forEach((z, n) => {
+    // (not the entrance and exit, nor the two carved inner archways, which have their own pilasters)
+    if (n === 0 || n === rows.length - 1 || Math.abs(z + 11.1) < 0.2 || Math.abs(z + 23.7) < 0.2) return;
+    for (const s of [-1, 1]) add(panel, tiles, s * 2.595, 0.78, z, face(s));
+    buntingGeometry(-2.5, 2.5, 3.42, z, 0.32, 22).forEach((g, k) => add(g, pennants[k], 0, 0, 0));
+  });
+  return out;
 }
 
 function box(o, name) {

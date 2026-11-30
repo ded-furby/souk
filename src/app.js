@@ -10,9 +10,10 @@ import { mergeGeometries as _e } from "three/addons/utils/BufferGeometryUtils.js
 import { clone as oe } from "three/addons/utils/SkeletonUtils.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { upgradeMonkey } from "./monkey-look.js";
+import { LINES, Narrator } from "./story.js";
 import { upgradeDesert } from "./desert-look.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { fitTo, faceViewer, useGameMaterials, cuffAssemble, cuffPart, cuffFlowersBySize, cuffLeafAlongX, cuffFlowerSized, PROPS, prepareProps, dressSouk, soukInteractions, soukTick, CarpetGuide, separateCoplanar } from "./kp.js";
+import { fitTo, faceViewer, useGameMaterials, cuffAssemble, cuffPart, cuffFlowersBySize, cuffLeafAlongX, cuffFlowerSized, PROPS, prepareProps, dressSouk, enrichSouk, soukInteractions, soukTick, CarpetGuide, separateCoplanar } from "./kp.js";
 (function () {
   let e = document.createElement(`link`).relList;
   if (e && e.supports && e.supports(`modulepreload`)) return;
@@ -293,14 +294,25 @@ var qe = class {
           (this.yaw -= t.lookX * r),
           (this.pitch = k(this.pitch - t.lookY * r, -1.35, 1.35));
       if (this.attention) {
+        // A story glance turns the view like a person would: it eases in, never spins faster than ~70°/s, and eases
+        // out. (Plain exponential smoothing started big turns at several hundred degrees a second — a whip-pan.)
         let t = this.attention;
         (t.t -= e), this.head(Ye), Xe.copy(t.point).sub(Ye);
         let n = Math.atan2(-Xe.x, -Xe.z),
-          r = Math.atan2(Xe.y, Math.hypot(Xe.x, Xe.z));
-        (this.yaw = Ue(this.yaw, n, t.rate, e)),
-          (this.pitch = j(this.pitch, k(r, -0.9, 0.9), t.rate, e)),
-          t.t <= 0 && (this.attention = null);
-      }
+          r = Math.atan2(Xe.y, Math.hypot(Xe.x, Xe.z)),
+          i = Math.max(e, 1e-4),
+          a = (1 - Math.exp(-t.rate * i)) / i,
+          o = k(jn(this.yaw, n) * a, -1.2, 1.2),
+          s = k((k(r, -0.9, 0.9) - this.pitch) * a, -0.8, 0.8);
+        (this.attnYaw = j(this.attnYaw || 0, o, 7, e)),
+          (this.attnPitch = j(this.attnPitch || 0, s, 7, e)),
+          (this.yaw += this.attnYaw * e),
+          (this.pitch += this.attnPitch * e),
+          // A wide turn may need a moment past its slot to land; give it up to two more seconds.
+          t.t <= 0 &&
+            (Math.abs(jn(this.yaw, n)) < 0.15 || t.t < -2) &&
+            ((this.attention = null), (this.attnYaw = this.attnPitch = 0));
+      } else this.attnYaw = this.attnPitch = 0;
       let i = t.moveX,
         a = t.moveZ,
         o = Math.hypot(i, a);
@@ -609,24 +621,31 @@ var nt = class {
         e.traverse((e) => {
           (e.userData.its ||= []).push(t);
         });
-      return (
-        t.highlight &&
-          ((t.mats = []),
+      if (t.highlight) {
+        (t.mats = []),
           t.object.traverse((e) => {
+            // The un-glowing look is kept on the material itself, so a piece re-added mid-fade never inherits a glow.
             e.isMesh &&
               e.material?.emissive &&
               (e.userData.ownMaterial || ((e.material = e.material.clone()), (e.userData.ownMaterial = !0)),
-              t.mats.push({ m: e.material, base: e.material.emissive.clone(), baseI: e.material.emissiveIntensity }));
+              (e.material.userData.glowBase ||= { c: e.material.emissive.clone(), i: e.material.emissiveIntensity }),
+              t.mats.push({ m: e.material, base: e.material.userData.glowBase.c, baseI: e.material.userData.glowBase.i }));
           }),
-          (t.glow = 0)),
-        this.items.push(t),
-        t
-      );
+          (t.glow = 0);
+        // Big targets (the flying carpet, a sand mound) get a gentler glow, so they never wash out to white.
+        let n = new Te().setFromObject(t.object).getSize(new D()),
+          r = Math.max(n.x, n.y, n.z);
+        t.hlScale = Number.isFinite(r) && r > 0.8 ? Math.max(0.25, 0.8 / r) : 1;
+        let i = this.fading?.find((e) => e.object === t.object);
+        i && ((t.glow = i.glow), (this.fading = this.fading.filter((e) => e !== i)));
+      }
+      return this.items.push(t), t;
     }
     remove(e) {
       if (e) {
+        // Let the highlight fade out over a few frames instead of snapping off.
         (this.items = this.items.filter((t) => t !== e)),
-          this.setGlow(e, 0),
+          e.mats && e.glow > 0.002 ? (this.fading ||= []).push(e) : this.setGlow(e, 0),
           e.proxyMesh && e.proxyMesh.removeFromParent();
         for (let t of e.hits)
           t.traverse((t) => {
@@ -643,7 +662,7 @@ var nt = class {
     }
     setGlow(e, t) {
       if (e.mats) {
-        let s = typeof e.highlight == `number` ? e.highlight : 1; // numeric highlight = subtler glow (jewellery)
+        let s = typeof e.highlight == `number` ? e.highlight : e.hlScale ?? 1; // numeric highlight = subtler glow (jewellery)
         for (let { m: n, base: r, baseI: i } of e.mats)
           n.emissive.copy(r).lerp(at, t * 0.55 * s), (n.emissiveIntensity = i + t * 0.35 * s);
       }
@@ -716,6 +735,10 @@ var nt = class {
           let e = r.object.getWorldPosition(it).distanceTo(n) < r.near;
           e !== r.isNear && ((r.isNear = e), r.onNear?.(e));
         }
+      }
+      if (this.fading?.length) {
+        for (let t of this.fading) (t.glow = j(t.glow, 0, 6, e)), this.setGlow(t, t.glow);
+        this.fading = this.fading.filter((e) => e.glow > 0.002 || (this.setGlow(e, 0), !1));
       }
       for (let t of this.reactors) {
         let r = (t.position || t.object.getWorldPosition(it)).distanceTo(n),
@@ -1235,6 +1258,18 @@ var gt = class {
     applyVolumes() {
       this.ctx && ((this.musicBus.gain.value = this.musicVol * 0.85), (this.sfxBus.gain.value = this.sfxVol));
     }
+    // Dip the music under a spoken line for `e` seconds, then let it swell back.
+    duck(e) {
+      if (!this.ctx) return;
+      let t = this.ctx.currentTime,
+        n = this.musicBus.gain,
+        r = this.musicVol * 0.85;
+      (this.duckUntil = Math.max(this.duckUntil || 0, t + e)),
+        n.cancelScheduledValues(t),
+        n.setValueAtTime(n.value, t),
+        n.setTargetAtTime(r * 0.42, t, 0.15),
+        n.setTargetAtTime(r, this.duckUntil, 0.5);
+    }
     has(e) {
       return !!this.manifest[e];
     }
@@ -1394,8 +1429,13 @@ var gt = class {
       this.stopSpeech();
       let n = this.manifest[`vo_` + e];
       if (n && this.ctx) {
-        let t = this.play(`vo_` + e, { volume: 1 });
-        return (this.speaking = t), (n.duration || 4) + 0.3;
+        // A recorded line: wait for it to decode so the subtitle and the story beat use its real length. Anything
+        // still talking is faded out first (holding Space fast-forwards the story clock, but not the audio).
+        this.speaking?.stop && this.speaking.stop(0.15);
+        let r = await this.load(`vo_` + e),
+          i = r ? r.duration : n.duration || 4;
+        let t = this.play(`vo_` + e, { volume: n.volume ?? 1 });
+        return (this.speaking = t), this.duck(i + 0.15), i + 0.3;
       }
       if (!this.voice || !window.speechSynthesis) return null;
       let r = new SpeechSynthesisUtterance(t),
@@ -1690,10 +1730,20 @@ var St = class {
     }
     render(e) {
       let t = performance.now();
-      if (this.ao?.enabled) {
-        // safety net: if this machine can't hold ~37 fps with ambient occlusion once warmed up, drop it
-        let n = Math.min(100, t - (this.last ?? t));
-        (this.ema = (this.ema ?? 16) * 0.97 + n * 0.03), (this.t0 ??= t), this.ema > 27 && t - this.t0 > 1e4 && ((this.ao.enabled = !1), (this.aoTripped = !0));
+      if (this.ao) {
+        // Ambient occlusion eases in and out (indoors only, and off for good if this machine can't hold ~37 fps
+        // with it once warmed up) instead of popping, which used to flash the whole frame lighter in one go.
+        let n = Math.min(100, t - (this.last ?? t)),
+          r = this.aoWant !== !1 && !this.aoTripped ? 0.85 : 0;
+        (this.aoBlend = this.aoBlend ?? r),
+          (this.aoBlend += (r - this.aoBlend) * Math.min(1, n / 700)),
+          Math.abs(r - this.aoBlend) < 0.01 && (this.aoBlend = r),
+          (this.ao.blendIntensity = this.aoBlend),
+          (this.ao.enabled = this.aoBlend > 0.005),
+          this.ao.enabled &&
+            ((this.ema = (this.ema ?? 16) * 0.97 + n * 0.03),
+            (this.t0 ??= t),
+            this.ema > 27 && t - this.t0 > 1e4 && (this.aoTripped = !0));
       }
       (this.last = t), (this.grade.uniforms.time.value = e % 10), this.composer.render();
     }
@@ -2057,18 +2107,21 @@ var Ot = class e {
         14,
         a,
       ),
+      // A heaped cone of spice rising above the rolled rim. (The old fill sat below the rim with its faces pointing
+      // down, so from where a visitor stands every sack looked empty.)
       this.lathe(
         [
-          [0.001, 0.5],
-          [n * 0.4, 0.47],
-          [n * 0.95, 0.42],
-          [n * 1.02, 0.4],
+          [n * 1.02, 0.42],
+          [n * 0.9, 0.5],
+          [n * 0.62, 0.6],
+          [n * 0.3, 0.67],
+          [0.001, 0.7],
         ],
         0,
         0,
         0,
         r,
-        14,
+        16,
         a,
       ),
       a
@@ -3337,6 +3390,7 @@ function Zt(e, t, n, r) {
     x(-1, e, C[t]), x(1, e, w[t]);
   });
   let kpSouk = dressSouk({ props: n.props, group: i, rows: u, bays: d, left: C, right: w, M: t });
+  let kpRich = enrichSouk(e, { M: t, props: n.props, group: i, rows: u, bays: d, left: C, right: w });
   let ee = [];
   for (let [r, a] of [
     [-1, d[1] + 1.2],
@@ -3365,7 +3419,7 @@ function Zt(e, t, n, r) {
   }
   let re = new _t(220, new Te(R(-2.4, 0.3, s), R(2.4, 5, o)), { size: 0.009, opacity: 0.45, speed: 0.02, seed: 9 });
   (re.points.userData.dynamic = !0), i.add(re.points), L(i);
-  let ie = [];
+  let ie = [...kpRich.lights];
   for (let e = 0; e < d.length - 1; e++)
     ie.push({ position: R(e % 2 ? 1.5 : -1.5, 3, d[e]), color: `#ffb969`, intensity: 5, distance: 8, flicker: !0 });
   return (
@@ -4904,7 +4958,13 @@ var wn = new D(),
             ((e.castShadow = !0),
             (e.receiveShadow = !0),
             (e.frustumCulled = !1),
-            e.material && ((e.material = e.material.clone()), (e.material.envMapIntensity = 0.6)));
+            e.material &&
+              ((e.material = Object.assign(e.material.clone(), {
+                // clone() drops shader hooks; keep the fur shading from monkey-look.js
+                onBeforeCompile: e.material.onBeforeCompile,
+                customProgramCacheKey: e.material.customProgramCacheKey,
+              })),
+              (e.material.envMapIntensity = 0.6)));
         }),
         t || ((this.model.rotation.y = -Math.PI / 2), this.model.scale.setScalar(0.54)),
         this.root.add(this.model),
@@ -4975,8 +5035,13 @@ var wn = new D(),
             (this.current = r),
             (this.currentName = e)));
     }
-    gesture(e, t) {
-      if (((t ||= this.moving ? `walk` : this.restClip()), this.chitter(0.6), !this.has(e)))
+    gesture(e, t, c = 0.6) {
+      if (
+        ((t ||= this.moving ? `walk` : this.restClip()),
+        (this.idleT = 0),
+        e === `surprised` ? this.gasp() : this.chitter(e === `excited` ? 1 : c),
+        !this.has(e))
+      )
         return (this.excite = 1), Mn(1.2);
       let n = this.action(e);
       n.reset(),
@@ -5010,6 +5075,23 @@ var wn = new D(),
           volume: 0.75,
           rate: 0.95 + Math.random() * 0.15,
         }));
+    }
+    // A sharp little intake of breath, for surprises.
+    gasp() {
+      (this.chitterCooldown = 1.2),
+        this.G.audio.play(`monkey_gasp`, {
+          position: this.root.position.clone().add(new D(0, 0.5, 0)),
+          volume: 0.8,
+          rate: 0.97 + Math.random() * 0.08,
+        });
+    }
+    // The player picked something up: he turns to look at it, then at them, and chatters approvingly.
+    admire(e) {
+      let t = this.G.player.head(new D());
+      this.look(e || t);
+      let n = this.lookTarget;
+      Mn(1.1).then(() => this.lookTarget === n && this.look(null)),
+        Math.random() < 0.5 && !this.moving ? this.gesture(`excited`) : this.chitter(0.9);
     }
     placeAt(e, t) {
       this.walkId++,
@@ -5068,10 +5150,10 @@ var wn = new D(),
               this.face(r),
               s > 4 &&
                 Math.floor(s / 6) !== Math.floor((s - e) / 6) &&
-                (this.gesture(`beckon`), this.G.audio.play(`sparkle`, { volume: 0.2 })),
+                (this.gesture(Math.floor(s / 6) % 2 ? `beckon` : `look_around`), this.G.audio.play(`sparkle`, { volume: 0.2 })),
               c < (t.lead.resume || 3.2) || !l)
             )
-              o = !1;
+              (o = !1), this.chitter(0.7);
             else return !1;
           }
           !l && c > 2.5 && ((d = Math.max(i, 2.1)), (f = !0));
@@ -5127,6 +5209,12 @@ var wn = new D(),
         (this.prints.instanceMatrix.needsUpdate = !0);
     }
     update(e, t) {
+      // Left standing for a while, he glances about on his own, now and then with a small chatter.
+      !this.moving && !this.mount && !this.sitting && this.currentName === this.restClip() && !this.G.director?.cinematic
+        ? ((this.idleT = (this.idleT || 0) + e),
+          this.idleT > (this.fidgetAt ||= 5 + Math.random() * 5) &&
+            ((this.fidgetAt = 7 + Math.random() * 8), this.has(`look_around`) && this.gesture(`look_around`, null, 0.3)))
+        : this.moving && (this.idleT = 0);
       if (((this.chitterCooldown -= e), this.mount)) {
         let e = this.mount.object;
         e.updateWorldMatrix(!0, !1), this.root.position.copy(this.mount.local).applyMatrix4(e.matrixWorld);
@@ -5191,13 +5279,16 @@ function Mn(e) {
   return M.add((n) => (t += n) >= e);
 }
 var Nn = new D();
+// The Genie: a being of living gold. Her upper body is polished, shaded gold (so her face, hair and hands read
+// clearly from across a room), lit at the edges and crossed by slow bands of light; below the waist she thins into a
+// translucent, smoky tail that rises out of the lamp. (She used to be a pale, see-through ghost with no features.)
 function Pn(e) {
   let t = new C({
-      color: `#f6e8cc`,
-      emissive: `#ffd79a`,
-      emissiveIntensity: 0.1,
-      roughness: 0.35,
-      metalness: 0.15,
+      color: `#e8b070`,
+      emissive: `#000000`,
+      roughness: 0.3,
+      metalness: 0.72,
+      envMapIntensity: 0.3,
       transparent: !0,
       depthWrite: !0,
     }),
@@ -5233,7 +5324,8 @@ vH = position.y; vObj = position;`,
           .replace(
             `#include <color_fragment>`,
             `#include <color_fragment>
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.72, 0.5), uSolid * 0.8);`,
+        // deep antique gold at the tail, warm honey gold on the body
+        diffuseColor.rgb = mix(vec3(0.55, 0.32, 0.1), vec3(0.9, 0.63, 0.27), smoothstep(0.15, 0.85, vH / uHeight)) * diffuse;`,
           )
           .replace(
             `#include <emissivemap_fragment>`,
@@ -5241,8 +5333,11 @@ vH = position.y; vObj = position;`,
         float hN = vH / uHeight;
         float n = vnoise(vObj * 6.0 + vec3(0.0, -uTime * 0.6, uTime * 0.2)) * 0.6 + vnoise(vObj * 15.0 + vec3(uTime * 0.3, -uTime, 0.0)) * 0.4;
         vec3 nv = normalize(vViewPosition);
-        float fres = pow(1.0 - abs(dot(normalize(vNormal), nv)), 2.0);
-        totalEmissiveRadiance += vec3(1.0, 0.8, 0.5) * (fres * mix(0.5, 0.22, uSolid) + n * mix(0.08, 0.02, uSolid));`,
+        float fres = pow(clamp(1.0 - abs(dot(normalize(vNormal), nv)), 0.0, 1.0), 2.6);
+        // slow bands of light drifting up through her
+        float band = smoothstep(0.6, 0.95, vnoise(vObj * vec3(2.2, 1.4, 2.2) + vec3(0.0, -uTime * 0.32, 0.0)));
+        float lowGlow = 1.0 - smoothstep(0.1, 0.5, hN);
+        totalEmissiveRadiance += vec3(1.0, 0.66, 0.28) * (fres * 0.3 + band * 0.1 + lowGlow * (0.14 + n * 0.1) + 0.015);`,
           )
           .replace(
             `#include <dithering_fragment>`,
@@ -5251,12 +5346,13 @@ vH = position.y; vObj = position;`,
         // She forms from the smoke upward as presence rises.
         float T = uPresence * 1.6 - 0.25;
         float vis = 1.0 - smoothstep(T - 0.2, T, hN + (n - 0.5) * 0.2);
-        float a = mix(mix(0.3, 0.82, uSolid), 0.95, fres) * (0.7 + n * 0.3);
-        gl_FragColor.a *= a * mix(0.25, 1.0, tail) * vis * clamp(uPresence * 2.0, 0.0, 1.0);
+        // solid body, smoky tail; out in the open desert light she is a little more solid still
+        float a = mix(0.32 + n * 0.25, mix(0.9, 0.97, uSolid), tail);
+        gl_FragColor.a *= a * vis * clamp(uPresence * 2.0, 0.0, 1.0);
         if (gl_FragColor.a < 0.012) discard;`,
           ));
     }),
-    (t.customProgramCacheKey = () => `spirit`),
+    (t.customProgramCacheKey = () => `spirit-gold`),
     t
   );
 }
@@ -5390,7 +5486,7 @@ var Fn = class {
       i.play(`sparkle`, { position: this.root.position.clone().add(new D(0, 2, 0)), volume: 0.18, rate: 0.8 });
     let a = await i.say(e, t),
       o = t.split(/\s+/).length,
-      s = Math.max(a || 0, 1.6 + o * 0.36);
+      s = a || 1.6 + o * 0.36;
     r.subtitle(`The Genie`, t, s + 0.5), n && this.gesture(n), await In(s), (this.speaking = !1);
   }
   face(e) {
@@ -5437,9 +5533,10 @@ var Fn = class {
       this.headBone.rotateX((Math.sin(e * 2.3) * 0.05 + Math.sin(e * 3.7) * 0.025) * this.talk),
         this.headBone.rotateY(Math.sin(e * 1.1) * 0.06 * this.talk);
     }
+    // Her light warms the room around her; it sits well out in front so it doesn't bleach her own body.
     this.light &&
-      ((this.light.intensity = 1.6 * this.presence),
-      this.light.position.copy(this.root.position).add(Nn.set(0, 1.5, 0.4))),
+      ((this.light.intensity = 1.1 * this.presence),
+      this.light.position.copy(this.root.position).add(Nn.set(Math.sin(this.yaw) * 1.1, 1.3, Math.cos(this.yaw) * 1.1))),
       this.updateSmoke(e);
   }
   updateSmoke(e) {
@@ -5465,7 +5562,7 @@ var Fn = class {
         (t[i * 3] = a.p.x),
         (t[i * 3 + 1] = a.p.y),
         (t[i * 3 + 2] = a.p.z),
-        (n[i] = Math.sin(Math.PI * o) * this.presence * (1 - this.mat.userData.u.solid.value * 0.6));
+        (n[i] = Math.sin(Math.PI * o) * this.presence * (1 - this.mat.userData.u.solid.value * 0.35));
     }
     (this.smoke.geometry.attributes.position.needsUpdate = !0),
       (this.smoke.geometry.attributes.aAlpha.needsUpdate = !0);
@@ -5828,8 +5925,12 @@ var Rn = new D(),
       let { G: t } = this,
         n = t.interactions,
         r = t.audio;
+      // `step` lets the narrator drop an instruction the player has already carried out.
+      let s = (t) => () => this.step === t;
       this.reset(),
+        (this.step = `pour`),
         e.objective(`Hold to pour the molten gold into the leaf mould`, null),
+        e.nar(`nar_workshop_pour`, () => t.monkey.look(this.crucible.getWorldPosition(new D())), s(`pour`)),
         await new Promise((t) => {
           let i = n.add({
             object: this.crucible,
@@ -5873,7 +5974,10 @@ var Rn = new D(),
             (this.fill.material.emissiveIntensity = 2.4 * (1 - e));
         }),
         t.monkey.gesture(`excited`),
-        t.ui.toast(`The gold cools into the frame of a flower.`, 3.5);
+        t.monkey.look(null),
+        t.ui.toast(`The gold cools into the frame of a flower.`, 3.5),
+        (this.step = `strike`),
+        e.nar(`nar_workshop_strike`, null, s(`strike`));
       for (let i = 0; i < 3; i++) {
         e.objective(`Strike the gold to shape the petals (${i + 1} of 3)`, null),
           await new Promise((t) => {
@@ -5902,6 +6006,9 @@ var Rn = new D(),
           Ve,
         ),
           r.play(`hammer_${i + 1}`, { position: this.piece.getWorldPosition(new D()), volume: 1 }),
+          // The first ringing blow startles the monkey; the last one delights him.
+          i === 0 && t.monkey.gesture(`surprised`),
+          i === 2 && t.monkey.chitter(1),
           t.xr.pulseAll(0.6, 60),
           this.burst(this.piece.position.clone().add(R(0, 0.03, 0)), 16);
         let s = 0.6 + i * 0.0933;
@@ -5911,7 +6018,9 @@ var Rn = new D(),
         });
       }
       t.ui.toast(`Each strike coaxes a blossom from the metal.`, 3.5),
+        (this.step = `engrave`),
         e.objective(`Hold and trace the dotted vein to engrave the leaf`, null),
+        e.nar(`nar_workshop_engrave`, null, s(`engrave`)),
         (this.guide.visible = !0),
         await new Promise((i) => {
           let a = 0,
@@ -5967,7 +6076,9 @@ var Rn = new D(),
         await P(1, (e) => cuffAssemble(this.pieceModel, 0.88 + 0.06 * e)),
         t.monkey.gesture(`look_around`),
         t.ui.toast(`Every leaf now carries the line of a maker’s hand.`, 3.5),
+        (this.step = `blossom`),
         e.objective(`Pick up the gold blossom`, null),
+        e.nar(`nar_workshop_blossom`, () => t.monkey.look(this.pearl.getWorldPosition(new D())), () => this.step === `blossom` || this.step === `set`),
         await new Promise((t) => {
           let i = n.add({
             object: this.pearl,
@@ -5976,7 +6087,7 @@ var Rn = new D(),
             range: 2.6,
             objective: !0,
             onSelect: (e) => {
-              n.remove(i), (this.holdingPearl = !0), (this.holdPointer = e), r.play(`pickup`, { volume: 0.7 }), t();
+              n.remove(i), (this.holdingPearl = !0), (this.holdPointer = e), r.play(`pickup`, { volume: 0.7 }), (this.step = `set`), t();
             },
           });
           e.skipStep = () => {
@@ -6014,6 +6125,8 @@ var Rn = new D(),
         r.play(`sparkle`, { position: a, volume: 0.6 }),
         t.ui.toast(`Set by hand, the blossom holds. The cuff is whole.`, 4),
         this.burst(this.piece.position.clone(), 30),
+        t.monkey.look(null),
+        (this.step = `done`),
         (e.skipStep = null);
     }
   },
@@ -6076,6 +6189,7 @@ var Rn = new D(),
         (this.trailRoute = null),
         (this.trailOpts = {}),
         (this.found = new Set()),
+        (this.narrator = new Narrator({ audio: e.audio, ui: e.ui, wait: N, chapter: () => this.chapter })),
         e.scene.attach(e.areas.courtyard.carpet),
         this.setupAmbientReactions(),
         this.buildFinaleProps(),
@@ -6139,8 +6253,14 @@ var Rn = new D(),
         this.pending.push(n);
       });
     }
+    // The Genie's lines share the narrator's lane, so no two voices ever overlap.
     say(e, t) {
-      return this.G.genie.say(e, Un[e], t);
+      return this.narrator.enqueue(() => this.G.genie.say(e, Un[e] || LINES[e]?.text, t));
+    }
+    // The Storyteller. Not awaited unless a beat must wait for the words; `t` runs as the line starts,
+    // `n` is checked just before it plays (a stale instruction is skipped).
+    nar(e, t, n) {
+      return this.narrator.line(e, t, n);
     }
     hint(e, t = 4) {
       this.G.ui.toast(e, t);
@@ -6162,6 +6282,7 @@ var Rn = new D(),
         t.ui.subtitle(``, ``),
         t.ui.objective(``, ``),
         t.audio.stopSpeech(),
+        this.narrator.reset(),
         (t.player.mount = null),
         (t.player.frozen = !1),
         (t.camera.position.y = t.xr.session ? 0 : 1.62),
@@ -6184,6 +6305,7 @@ var Rn = new D(),
     attract() {
       let e = this.G;
       M.newToken(),
+        this.narrator.reset(),
         (this.chapter = null),
         this.applyState(`welcome`),
         e.player.teleport(2.6, 14.4, 0.32),
@@ -6487,7 +6609,7 @@ var Rn = new D(),
       let n = this.G,
         r = n.player.position.z < -167;
       if (
-        (r !== this.outdoors && ((this.outdoors = r), n.trail.daylight(r), or?.ao && (or.ao.enabled = !r && !or.aoTripped)),
+        (r !== this.outdoors && ((this.outdoors = r), n.trail.daylight(r), or && (or.aoWant = !r)),
         this.hintState && !this.cinematic && !this.inspector.active)
       ) {
         let e = this.hintState;
@@ -6543,6 +6665,7 @@ var Rn = new D(),
       t.placeAt(R(2.35, 0, 9.5), Math.PI * 0.8),
         (t.sitting = !0),
         t.play(`idle`),
+        this.nar(`nar_welcome_1`),
         await N(e.settings.reduced ? 0.6 : 2.4),
         t.stand(),
         t.chitter(1),
@@ -6552,7 +6675,8 @@ var Rn = new D(),
         t.face(e.player.head(V)),
         await t.sit(),
         await N(0.6),
-        this.objective(`Approach the lamp`, i.entrance.lamp, { height: 0.6 });
+        this.objective(`Approach the lamp`, i.entrance.lamp, { height: 0.6 }),
+        this.nar(`nar_welcome_2`, () => t.look(z.lamp.clone()), () => !this.cinematic);
       let u = 0,
         d = z.lamp.clone();
       await Promise.race([
@@ -6591,6 +6715,7 @@ var Rn = new D(),
         n.gesture(`present`),
         await N(0.9),
         t.look(n.root.position.clone().add(R(0, 1.7, 0))),
+        this.say(`gen_eager`),
         await t.gesture(`excited`),
         (n.faceTarget = null),
         t.look(null),
@@ -6604,6 +6729,7 @@ var Rn = new D(),
         r.play(`door_open`, { position: z.soukArch.clone().add(R(0, 2, 0)), volume: 0.4 }),
         this.cine(!1),
         this.objective(`Follow your guide into the souk`, null),
+        this.nar(`nar_welcome_3`),
         this.trail(B(5), { route: [0, 5] }),
         await Promise.race([
           t
@@ -6622,6 +6748,7 @@ var Rn = new D(),
         n.music(`mus_souk`, 0.7),
         n.ambience(`amb_souk`, 0.9),
         this.objective(`Follow the monkey through the souk`, B(10), { route: [4, 10] }),
+        this.nar(`nar_souk_1`),
         await t.walk([B(5), R(-2.2, 0, -8.75)], { lead: { wait: 6, resume: 3.6 } });
       let i = r.brassPieces[0];
       i &&
@@ -6634,9 +6761,9 @@ var Rn = new D(),
         P(1.2, (e) => {
           i.rotation.y = e * 1.4;
         }),
+        this.nar(`nar_souk_2`),
         await N(1.6),
-        t.look(null),
-        this.hint(`Look closer at anything that catches your eye.`, 4)),
+        t.look(null)),
         t.face(e.player.head(V)),
         t.look(e.player.head(new D())),
         await N(1.1),
@@ -6647,12 +6774,14 @@ var Rn = new D(),
         n.play(`sparkle`, { position: a, volume: 0.5 }),
         t.face(a),
         t.look(a),
+        this.nar(`nar_souk_3`),
         await t.gesture(`look_around`),
         await N(0.8),
         this.motes(null),
         t.look(e.player.head(new D())),
         await N(0.9),
         t.look(null),
+        this.nar(`nar_souk_4`),
         await t.walk([B(9), B(10), B(11)], { lead: { wait: 6, resume: 3.6 } }),
         await this.near(B(11), 4.5);
     }
@@ -6666,6 +6795,7 @@ var Rn = new D(),
           (this.guide.boarding = null), await this.guide.board(), t.gesture(`beckon`);
         })),
         this.objective(`Step onto the flying carpet`, i, { height: 0.4 }),
+        this.nar(`nar_carpet_1`, null, () => !this.cinematic),
         await Promise.race([
           Ge(() => {
             let e = r.head(V);
@@ -6718,9 +6848,9 @@ var Rn = new D(),
           o.getPointAt(r, i.position), this.guide.followFlight(o, r);
           let a = o.getPointAt(Math.min(1, r + 0.01));
           r < 0.99 && (i.rotation.y = Math.atan2(-(a.x - i.position.x), -(a.z - i.position.z)) * 0.6),
-            r > 0.06 && !c.a && ((c.a = !0), t.gesture(`look_around`)),
+            r > 0.06 && !c.a && ((c.a = !0), t.gesture(`look_around`), this.nar(`nar_carpet_2`)),
             r > 0.3 && !c.b && ((c.b = !0), t.look(R(15, 8, -80)), t.gesture(`point`)),
-            r > 0.42 && !c.c && ((c.c = !0), t.look(null), n.play(`cloth_flutter`, { volume: 0.6 })),
+            r > 0.42 && !c.c && ((c.c = !0), t.look(null), n.play(`cloth_flutter`, { volume: 0.6 }), this.nar(`nar_carpet_3`)),
             r > 0.62 && !c.d && ((c.d = !0), n.play(`cloth_flutter`, { volume: 0.5 })),
             r > 0.8 && !c.e && ((c.e = !0), t.gesture(`excited`));
         },
@@ -6745,7 +6875,7 @@ var Rn = new D(),
         (this.guide.flying = !1),
         this.cine(!1),
         this.onArea(`dock`),
-        await t.gesture(`look_around`);
+        await Promise.all([t.gesture(`look_around`), this.nar(`nar_carpet_4`)]);
     }
     async workshop() {
       let e = this.G,
@@ -6764,6 +6894,7 @@ var Rn = new D(),
             await N(0.5 + Math.random() * 1.2);
       })(),
         this.objective(`Follow the sound of hammers`, z.workshopDoor, { route: [13, 15] }),
+        this.nar(`nar_workshop_1`, null, () => a),
         await t.walk([R(0.6, 0, -114.5), R(0.8, 0, -116.6)], { lead: { wait: 6, resume: 3.5 } }),
         t.face(e.player.head(V)),
         t.gesture(`point`),
@@ -6774,6 +6905,7 @@ var Rn = new D(),
         await P(2.2, (e) => i.door.open(e)),
         e.nav.open(`workshopDoor`),
         this.objective(`Watch the artisans at work`, null),
+        this.nar(`nar_workshop_2`),
         await t.walk([B(16), R(-2.6, 0, -123.4)], { lead: { wait: 6, resume: 3.6 } });
       let o = r.stations[0];
       t.face(o.pos), t.look(o.pos.clone().add(R(0, 0.1, 0))), await N(2.5), t.look(null);
@@ -6796,6 +6928,7 @@ var Rn = new D(),
         t.face(z.bench),
         t.gesture(`point`),
         this.objective(`Join the craft at the central bench`, z.craftStand, { height: 0.5 }),
+        this.nar(`nar_workshop_3`, null, () => !this.craft.step),
         await this.near(z.craftStand, 1.5),
         this.objective(``, null),
         e.trail.show(!1),
@@ -6806,7 +6939,8 @@ var Rn = new D(),
         t.look(null),
         t.face(e.player.head(V)),
         await t.gesture(`excited`),
-        this.objective(`The same cuff… on the doorway`, null);
+        this.objective(`The same cuff… on the doorway`, null),
+        this.nar(`nar_workshop_done`);
       let l = r.motif.getWorldPosition(new D());
       this.look(l, 1.4, 3),
         n.play(`lantern_on`, { position: l, volume: 0.8 }),
@@ -6821,6 +6955,7 @@ var Rn = new D(),
         e.nav.open(`motifDoor`),
         t.look(null),
         this.objective(`Enter the jewellery quarter`, B(22), { route: [18, 22] }),
+        this.nar(`nar_workshop_door`),
         t.walk([B(18), B(19), B(20), B(21), B(22), R(0.9, 0, -141)], { lead: { wait: 6, resume: 3.6 } }),
         await Ge(() => e.player.position.z < -136.3);
     }
@@ -6832,7 +6967,8 @@ var Rn = new D(),
         n.music(`mus_gallery`, 0.7),
         n.ambience(`amb_gallery`, 0.9),
         this.objective(`Explore the collection`, null),
-        this.hint(`Approach a niche — select a piece to hold it.`, 4.5);
+        this.nar(`nar_gallery_1`),
+        this.nar(`nar_gallery_2`, null, () => i < 2);
       let i = 0,
         a = r.displays.map((t, r) => {
           let a = e.interactions.add({
@@ -6846,7 +6982,8 @@ var Rn = new D(),
               i++,
                 (a.done = !0),
                 this.inspector.open(t.obj, t, { size: 0.24, ptr: e }),
-                n.play(`sparkle`, { volume: 0.25 });
+                n.play(`sparkle`, { volume: 0.25 }),
+                this.G.monkey.admire(t.pos);
             },
           });
           return a;
@@ -6869,14 +7006,18 @@ var Rn = new D(),
         e.trail.show(!1),
         this.cine(!0, R(0, 1.15, z.galleryPedestal.z)),
         n.play(`discovery`, { position: R(0, 1.2, z.galleryPedestal.z), volume: 0.9 }),
+        this.nar(`nar_gallery_3`),
         await t.gesture(`surprised`),
         t.face(e.player.head(V)),
         t.look(null),
         await t.gesture(`point`),
-        this.objective(`One piece is missing — the ${bn.name}`, null),
-        await N(1.2);
+        this.objective(`One piece is missing — the ${bn.name}`, null);
       let s = R(0, 1.15, z.galleryPedestal.z);
-      this.motes(s, `rise`, 45), t.look(s.clone().add(R(0, 0.8, 0))), await N(2.2), this.motes(null);
+      // The exit only opens once the loss has been told, so the words and the picture stay together.
+      this.motes(s, `rise`, 45),
+        t.look(s.clone().add(R(0, 0.8, 0))),
+        await Promise.all([N(3.4), this.nar(`nar_gallery_4`)]),
+        this.motes(null);
       let c = r.lights.find((e) => e.exit);
       e.world.setHidden(`desert`, !1),
         n.play(`door_open`, { position: z.galleryExit.clone().add(R(0, 1.5, 0)), volume: 0.8 }),
@@ -6891,6 +7032,7 @@ var Rn = new D(),
         this.cine(!1);
       for (let t of a) e.interactions.remove(t);
       this.objective(`Follow the golden trail`, z.gate, { route: [26, 30], height: 1 }),
+        this.nar(`nar_gallery_5`),
         t.look(null),
         t.walk([B(26), B(27), B(28), B(29), B(30), B(31)], { lead: { wait: 6, resume: 3.6 } }),
         await Ge(() => e.player.position.z < -166.6);
@@ -6901,12 +7043,14 @@ var Rn = new D(),
       e.nav.open(`galleryExit`), n.music(`mus_desert`, 0.75), n.ambience(`amb_desert`, 1);
       let r = { route: [30, 37], height: 0.45, ground: !0 };
       this.objective(`Follow the golden trail across the sand`, R(z.digSpot.x, 0, z.digSpot.z + 1), r),
+        this.nar(`nar_desert_1`),
         await t.walk([B(31)], { lead: { wait: 7, resume: 4 } }),
         t.face(B(33)),
         await t.gesture(`look_around`),
         await t.walk([B(32), B(33)], { lead: { wait: 7, resume: 4 } }),
         this.objective(`The trail has vanished beneath the dunes…`, null),
         e.trail.show(!1),
+        this.nar(`nar_desert_2`),
         await t.gesture(`look_around`),
         await N(1.4),
         this.motes(R(B(34).x, Lt(B(34).x, B(34).z) + 0.1, B(34).z), `rise`, 25),
@@ -6915,6 +7059,7 @@ var Rn = new D(),
         await t.gesture(`point`),
         this.motes(null),
         this.objective(`There — follow the glimmer`, R(z.digSpot.x, 0, z.digSpot.z + 1), { ...r, route: [33, 37] }),
+        this.nar(`nar_desert_3`),
         await t.walk([B(34), B(35), B(36), B(37)], { lead: { wait: 7, resume: 4 }, run: !1 });
       let i = e.areas.desert.mound,
         a = this.pearlSpot.clone();
@@ -6935,8 +7080,11 @@ var Rn = new D(),
         for (; o; ) n.playVariant(`dig_`, 3, { position: a, volume: 0.7 }), await N(0.45);
       })(),
         await N(2.5),
-        this.objective(`Help him brush away the sand`, i, { height: 0.2 }),
+        this.objective(`Help him brush away the sand`, i, { height: 0.2 });
+      let dug = !1;
+      this.nar(`nar_desert_4`, null, () => !dug),
         await this.pick({ object: i, kind: `hold`, holdTime: 1.6, label: `Brush away the sand`, range: 3.2 }),
+        (dug = !0),
         this.objective(``, null),
         (o = !1),
         t.play(t.restClip()),
@@ -6948,7 +7096,9 @@ var Rn = new D(),
             (this.pearl.material.emissiveIntensity = 0.4 * e);
         }),
         (i.visible = !1),
-        n.play(`sparkle`, { position: a, volume: 0.7 });
+        n.play(`sparkle`, { position: a, volume: 0.7 }),
+        t.gesture(`excited`),
+        await this.nar(`nar_desert_5`);
     }
     async finale() {
       let e = this.G,
@@ -6975,6 +7125,7 @@ var Rn = new D(),
         cuffAssemble(this.jewelModel, 0),
         (this.finaleLight.off = !1),
         this.finaleLight.position.copy(s).add(R(0, 0.6, 0.5)),
+        this.nar(`nar_finale_1`),
         await P(e.settings.reduced ? 3 : 9, (e) => {
           this.pearl.position.lerpVectors(o, s, A(e * 2)),
             (this.pearl.material.emissiveIntensity = 0.4 + Math.sin(e * Math.PI) * 1.2),
@@ -7046,6 +7197,7 @@ var Rn = new D(),
         }
       }
       t.look(this.stageTop.clone().add(R(0, 2, -0.9))),
+        N(e.settings.reduced ? 1.5 : 5).then(() => (this.say(`gen_awe`), t.gesture(`excited`))),
         await P(
           e.settings.reduced ? 5 : 16,
           (e) => {
@@ -7077,7 +7229,7 @@ var Rn = new D(),
           (this.titleCard.material.opacity = e), (this.showShaft.material.uniforms.strength.value = 0.14 * e);
         }),
         this.objective(`${bn.name} · Kavya Potluri`, null),
-        e.ui.toast(`Select the jewel to hold it. Explore as long as you like.`, 6),
+        this.nar(`nar_finale_2`),
         e.interactions.add({
           object: this.jewel,
           proxy: 0.25,
@@ -7524,7 +7676,14 @@ function Or(e) {
   let t = $.frames / $.acc;
   ($.acc = 0), ($.frames = 0);
   let n = $.scale;
-  t < 48 ? ($.scale = Math.max(0.6, $.scale - 0.1)) : t > 58 && $.scale < 1 && ($.scale = Math.min(1, $.scale + 0.05)),
+  // Resolution drops only after two slow 2-second windows in a row, and climbs back only after three fast ones and a
+  // cool-down, so the picture doesn't pump between sharp and soft every few seconds.
+  ($.slow = t < 46 ? ($.slow || 0) + 1 : 0),
+    ($.fast = t > 58 ? ($.fast || 0) + 1 : 0),
+    ($.cool = Math.max(0, ($.cool || 0) - 1)),
+    $.slow >= 2
+      ? (($.scale = Math.max(0.6, $.scale - 0.1)), ($.slow = 0), ($.cool = 4))
+      : $.fast >= 3 && !$.cool && $.scale < 1 && (($.scale = Math.min(1, $.scale + 0.05)), ($.fast = 0)),
     $.scale !== n && (W.setPixelRatio(ir() * $.scale), or?.resize());
 }
 var kr = !1,

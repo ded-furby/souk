@@ -1,48 +1,48 @@
 {
   "amb_desert": {
-    "duration": 46.0,
+    "duration": 46,
     "file": "amb_desert.mp3",
     "loop": true,
     "type": "ambience"
   },
   "amb_entrance": {
-    "duration": 42.0,
+    "duration": 42,
     "file": "amb_entrance.mp3",
     "loop": true,
     "type": "ambience"
   },
   "amb_flight": {
-    "duration": 40.0,
+    "duration": 40,
     "file": "amb_flight.mp3",
     "loop": true,
     "type": "ambience"
   },
   "amb_gallery": {
-    "duration": 40.0,
+    "duration": 40,
     "file": "amb_gallery.mp3",
     "loop": true,
     "type": "ambience"
   },
   "amb_souk": {
-    "duration": 48.0,
+    "duration": 48,
     "file": "amb_souk.mp3",
     "loop": true,
     "type": "ambience"
   },
   "amb_workshop": {
-    "duration": 44.0,
+    "duration": 44,
     "file": "amb_workshop.mp3",
     "loop": true,
     "type": "ambience"
   },
   "carpet_land": {
-    "duration": 2.0,
+    "duration": 2,
     "file": "carpet_land.mp3",
     "loop": false,
     "type": "sfx"
   },
   "carpet_rise": {
-    "duration": 3.0,
+    "duration": 3,
     "file": "carpet_rise.mp3",
     "loop": false,
     "type": "sfx"
@@ -102,7 +102,7 @@
     "type": "sfx"
   },
   "finale_bell": {
-    "duration": 4.0,
+    "duration": 4,
     "file": "finale_bell.mp3",
     "loop": false,
     "type": "sfx"
@@ -114,13 +114,13 @@
     "type": "sfx"
   },
   "genie_vanish": {
-    "duration": 2.0,
+    "duration": 2,
     "file": "genie_vanish.mp3",
     "loop": false,
     "type": "sfx"
   },
   "growth_creak": {
-    "duration": 3.0,
+    "duration": 3,
     "file": "growth_creak.mp3",
     "loop": false,
     "type": "sfx"
@@ -180,19 +180,19 @@
     "type": "sfx"
   },
   "mus_desert": {
-    "duration": 90.0,
+    "duration": 90,
     "file": "mus_desert.mp3",
     "loop": true,
     "type": "music"
   },
   "mus_finale": {
-    "duration": 85.0,
+    "duration": 85,
     "file": "mus_finale.mp3",
     "loop": false,
     "type": "music"
   },
   "mus_gallery": {
-    "duration": 65.0,
+    "duration": 65,
     "file": "mus_gallery.mp3",
     "loop": true,
     "type": "music"
@@ -204,13 +204,13 @@
     "type": "music"
   },
   "mus_welcome": {
-    "duration": 72.0,
+    "duration": 72,
     "file": "mus_welcome.mp3",
     "loop": true,
     "type": "music"
   },
   "mus_workshop": {
-    "duration": 65.0,
+    "duration": 65,
     "file": "mus_workshop.mp3",
     "loop": true,
     "type": "music"
@@ -294,13 +294,13 @@
     "type": "sfx"
   },
   "trail_loop": {
-    "duration": 8.0,
+    "duration": 8,
     "file": "trail_loop.mp3",
     "loop": true,
     "type": "sfx"
   },
   "transform_swell": {
-    "duration": 11.0,
+    "duration": 11,
     "file": "transform_swell.mp3",
     "loop": false,
     "type": "sfx"
@@ -316,5 +316,220 @@
     "file": "ui_hover.mp3",
     "loop": false,
     "type": "sfx"
+  },
+  "vo_finale1": {
+    "file": "vo_finale1.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_finale2": {
+    "file": "vo_finale2.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_finale3": {
+    "file": "vo_finale3.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_finale4": {
+    "file": "vo_finale4.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_finale5": {
+    "file": "vo_finale5.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_finale6": {
+    "file": "vo_finale6.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_gen_awe": {
+    "file": "vo_gen_awe.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_gen_eager": {
+    "file": "vo_gen_eager.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_carpet_1": {
+    "file": "vo_nar_carpet_1.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_carpet_2": {
+    "file": "vo_nar_carpet_2.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_carpet_3": {
+    "file": "vo_nar_carpet_3.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_carpet_4": {
+    "file": "vo_nar_carpet_4.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_desert_1": {
+    "file": "vo_nar_desert_1.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_desert_2": {
+    "file": "vo_nar_desert_2.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_desert_3": {
+    "file": "vo_nar_desert_3.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_desert_4": {
+    "file": "vo_nar_desert_4.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_desert_5": {
+    "file": "vo_nar_desert_5.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_finale_1": {
+    "file": "vo_nar_finale_1.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_finale_2": {
+    "file": "vo_nar_finale_2.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_gallery_1": {
+    "file": "vo_nar_gallery_1.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_gallery_2": {
+    "file": "vo_nar_gallery_2.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_gallery_3": {
+    "file": "vo_nar_gallery_3.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_gallery_4": {
+    "file": "vo_nar_gallery_4.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_gallery_5": {
+    "file": "vo_nar_gallery_5.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_souk_1": {
+    "file": "vo_nar_souk_1.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_souk_2": {
+    "file": "vo_nar_souk_2.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_souk_3": {
+    "file": "vo_nar_souk_3.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_souk_4": {
+    "file": "vo_nar_souk_4.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_welcome_1": {
+    "file": "vo_nar_welcome_1.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_welcome_2": {
+    "file": "vo_nar_welcome_2.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_welcome_3": {
+    "file": "vo_nar_welcome_3.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_workshop_1": {
+    "file": "vo_nar_workshop_1.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_workshop_2": {
+    "file": "vo_nar_workshop_2.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_workshop_3": {
+    "file": "vo_nar_workshop_3.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_workshop_blossom": {
+    "file": "vo_nar_workshop_blossom.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_workshop_done": {
+    "file": "vo_nar_workshop_done.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_workshop_door": {
+    "file": "vo_nar_workshop_door.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_workshop_engrave": {
+    "file": "vo_nar_workshop_engrave.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_workshop_pour": {
+    "file": "vo_nar_workshop_pour.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_nar_workshop_strike": {
+    "file": "vo_nar_workshop_strike.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_welcome1": {
+    "file": "vo_welcome1.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_welcome2": {
+    "file": "vo_welcome2.m4a",
+    "loop": false,
+    "type": "voice"
+  },
+  "vo_welcome3": {
+    "file": "vo_welcome3.m4a",
+    "loop": false,
+    "type": "voice"
   }
 }
