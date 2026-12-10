@@ -7,7 +7,11 @@ against its line's text, and writes assets/audio/vo_<id>.m4a.
 
     python3 tools/voice/split.py storyteller narration/source/storyteller-full.mp3
     python3 tools/voice/split.py genie narration/source/genie-full.mp3
+    python3 tools/voice/split.py storyteller narration/source/storyteller-take2.mp3 --take=2
     node tools/voice/register.mjs && npm run build
+
+--take=2 cuts a recording of only the lines marked `take: 2` in src/story.js (the world explainers), in their order.
+--cuts=<file.json> uses word timings from a speech-to-text pass instead of guessing the cut points.
 
 Add --dry to only print the cut list. A piece whose speaking rate is far from the others is flagged: that usually means
 a cut landed inside a line (or two lines ran together), so listen to it before shipping.
@@ -18,8 +22,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 GENIE_ORDER = ['welcome1', 'welcome2', 'gen_eager', 'welcome3', 'finale1', 'finale2', 'finale3', 'finale4', 'gen_awe', 'finale5', 'finale6']
 
 
-def script_lines(voice):
-    """[(id, text)] in recording order for 'storyteller' or 'genie'."""
+def script_lines(voice, take=1):
+    """[(id, text)] in recording order for 'storyteller' or 'genie', for one recording take."""
     js = (
         "import('./src/story.js').then(({LINES})=>{const fs=require('fs');const s=fs.readFileSync('src/app.js','utf8');"
         "const un={};for(const m of s.matchAll(/(welcome[1-3]|finale[1-6]): `([^`]+)`/g))un[m[1]]=m[2];"
@@ -27,7 +31,7 @@ def script_lines(voice):
     )
     d = json.loads(subprocess.check_output(['node', '-e', js], cwd=ROOT))
     if voice == 'storyteller':
-        return [(k, v['text']) for k, v in d['LINES'].items() if v['who'] == 'nar']
+        return [(k, v['text']) for k, v in d['LINES'].items() if v['who'] == 'nar' and v.get('take', 1) == take]
     text = {**{k: v['text'] for k, v in d['LINES'].items()}, **d['un']}
     return [(k, text[k]) for k in GENIE_ORDER]
 
@@ -36,7 +40,8 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     dry = '--dry' in sys.argv
     voice, src = args[0], args[1]
-    lines = script_lines(voice)
+    take = int(next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--take=')), 1))
+    lines = script_lines(voice, take)
     tmp = tempfile.mkdtemp(prefix='souk-vo-')
     wav = os.path.join(tmp, 'full.wav')
     subprocess.check_call(['afconvert', '-f', 'WAVE', '-d', 'LEI16@24000', '-c', '1', src, wav])

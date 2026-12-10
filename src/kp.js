@@ -456,6 +456,12 @@ function box(o, name) {
 /** Optional souk interactions (no `objective`, so the autopilot never stops for them). */
 export function soukInteractions(G, kp) {
   const I = G.interactions, A = G.audio;
+  // The first time the visitor tries a lantern, a box or a carpet, the Storyteller says what it is (src/story.js).
+  const explain = (id) => {
+    if ((kp.said ||= new Set()).has(id)) return;
+    kp.said.add(id);
+    G.director?.nar?.(id, null, G.director.fresh?.(10));
+  };
   for (const it of kp.lift)
     I.add({ object: it.obj, proxy: 0.22, label: `Lift and turn · ${it.name}`, range: 2.8, highlight: 0.25,
       onSelect: () => {
@@ -474,15 +480,15 @@ export function soukInteractions(G, kp) {
       onSelect: () => {
         b.target = b.target ? 0 : 1;
         A.play(b.target ? 'pickup' : 'place_click', { position: b.obj.position, volume: 0.5 });
-        if (b.target) A.play('sparkle', { position: b.obj.position, volume: 0.25, delay: 0.35 });
+        if (b.target) A.play('sparkle', { position: b.obj.position, volume: 0.25, delay: 0.35 }), explain('nar_souk_box');
       } });
   for (const l of kp.lanterns)
     I.add({ object: l.obj, proxy: 0.25, label: 'Brighten the lantern', range: 4.6, highlight: 0,
-      onSelect: () => { l.boost = 0.55; A.play('lantern_on', { position: l.pos, volume: 0.45 }); } });
+      onSelect: () => { l.boost = 0.55; A.play('lantern_on', { position: l.pos, volume: 0.45 }); explain('nar_souk_lantern'); } });
   for (const c of kp.carpets)
     I.add({ object: c.obj, label: 'Hand-woven carpet', range: 3.2, highlight: 0,
       onHover: (on) => { c.hover = on; on && A.play('cloth_flutter', { position: c.pos, volume: 0.18 }); },
-      onSelect: () => { c.hover = true; c.glow = 1; A.play('cloth_flutter', { position: c.pos, volume: 0.3 }); } });
+      onSelect: () => { c.hover = true; c.glow = 1; A.play('cloth_flutter', { position: c.pos, volume: 0.3 }); explain('nar_souk_carpet'); } });
 }
 
 /** Per-frame souk update: lantern glass follows the souk flicker, approach/select brightening, lids, carpets. */

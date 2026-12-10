@@ -10,7 +10,7 @@ import { mergeGeometries as _e } from "three/addons/utils/BufferGeometryUtils.js
 import { clone as oe } from "three/addons/utils/SkeletonUtils.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { upgradeMonkey } from "./monkey-look.js";
-import { LINES, Narrator } from "./story.js";
+import { LINES, Narrator, CURIO_LINES, PIECE_LINES } from "./story.js";
 import { upgradeDesert } from "./desert-look.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { fitTo, faceViewer, useGameMaterials, cuffAssemble, cuffPart, cuffFlowersBySize, cuffLeafAlongX, cuffFlowerSized, PROPS, prepareProps, dressSouk, enrichSouk, soukInteractions, soukTick, CarpetGuide, separateCoplanar } from "./kp.js";
@@ -347,12 +347,15 @@ var qe = class {
     walk(e, t = !1) {
       let n = this.rig.position;
       if (this.mount) {
-        this.mount.object.updateWorldMatrix(!0, !1),
-          Ye.copy(this.mount.offset).applyMatrix4(this.mount.object.matrixWorld),
-          n.copy(Ye),
-          (this.speed = 0);
-        return;
+        this.mount.object.updateWorldMatrix(!0, !1), Ye.copy(this.mount.offset).applyMatrix4(this.mount.object.matrixWorld);
+        // On a screen, step onto a mount (the flying carpet) over a moment instead of teleporting there in one frame.
+        // In a headset the instant move stays: a short snap is more comfortable there than being slid along.
+        this.mount !== this.mountRef && ((this.mountRef = this.mount), (this.mountFrom = n.clone()), (this.mountT = t ? 1 : 0)),
+          (this.mountT = Math.min(1, this.mountT + e / 0.9));
+        let r = this.mountT * this.mountT * (3 - 2 * this.mountT);
+        return n.copy(this.mountFrom).lerp(Ye, r), void (this.speed = 0);
       }
+      this.mountRef = null;
       let r = this.vel.x * e,
         i = this.vel.y * e,
         a = 0,
@@ -1065,7 +1068,9 @@ function ht(e = 0.05) {
     },
     vertexShader: `attribute float aAlpha; attribute float aSize; varying float vAlpha; uniform float size; uniform float heightScale;
       void main(){ vAlpha=aAlpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv;
-      gl_PointSize = size * aSize * heightScale / max(0.1,-mv.z); }`,
+      float s = size * aSize * heightScale / max(0.1,-mv.z);
+      // sub-pixel points twinkle on and off as they move: keep them at least 1.5 px and fade them instead
+      gl_PointSize = max(s, 1.5); vAlpha *= min(1.0, (s / 1.5) * (s / 1.5)); }`,
     fragmentShader: `uniform sampler2D map; uniform float opacity; uniform vec3 tint; uniform float boost; varying float vAlpha;
       void main(){ vec4 c=texture2D(map,gl_PointCoord); gl_FragColor=vec4(c.rgb*tint*boost, c.a*vAlpha*opacity); if(gl_FragColor.a<0.01) discard;}`,
     transparent: !0,
@@ -1718,7 +1723,8 @@ var St = class {
           this.composer.addPass(this.ao);
       }
       this.composer,
-        (this.bloom = new xe(new de(innerWidth, innerHeight), 0.15, 0.45, 0.96)),
+        // radius 0.3 (was 0.45): a wide halo from a few bright pixels popped as lanterns crossed the screen edge
+        (this.bloom = new xe(new de(innerWidth, innerHeight), 0.15, 0.3, 0.96)),
         this.composer.addPass(this.bloom),
         this.composer.addPass(new je()),
         (this.grade = new re(Ct)),
@@ -1831,7 +1837,9 @@ var Ot = class e {
   }) {
     u ??= c * 0.66;
     let _ = new h();
-    _.position.set(e, 0, t), (_.rotation.y = n), p.add(_);
+    // Sunk 3 cm into the floor: the arch opening's bottom face used to lie exactly on the floor (y = 0) and z-fight
+    // with it, a stone-coloured strip flickering on and off under every archway.
+    _.position.set(e, -0.03, t), (_.rotation.y = n), p.add(_);
     let v = new we();
     v.moveTo(-r / 2, 0),
       v.lineTo(r / 2, 0),
@@ -2748,10 +2756,17 @@ var Gt = {
         (this.scene.fog.near = a.fogNear),
         (this.scene.fog.far = a.fogFar),
         (this.renderer.toneMappingExposure = a.exposure);
+      // Lock the shadow map to its own texel grid: snap the sun's target in the light's view plane (not world x/z), so
+      // walking and head movement don't re-draw shadow edges at sub-texel offsets ("swimming" stripes on the floor).
       let c = 40 / this.sun.shadow.mapSize.x,
-        l = Math.round(n.x / c) * c,
-        u = Math.round(n.z / c) * c;
-      this.sun.target.position.set(l, n.y - 1.5, u),
+        l = (this.shR ||= new D()).set(0, 1, 0).cross(a._sunDir),
+        u = this.shU ||= new D(),
+        d = (this.shP ||= new D()).set(n.x, n.y - 1.5, n.z);
+      l.lengthSq() < 1e-6 ? l.set(1, 0, 0) : l.normalize(), u.copy(a._sunDir).cross(l).normalize();
+      let f = Math.round(d.dot(l) / c) * c,
+        m = Math.round(d.dot(u) / c) * c,
+        g = d.dot(a._sunDir);
+      this.sun.target.position.copy(l).multiplyScalar(f).addScaledVector(u, m).addScaledVector(a._sunDir, g),
         this.sun.position.copy(this.sun.target.position).addScaledVector(a._sunDir, 60),
         this.sky.update(n, t),
         this.assignLights(e, n);
@@ -2785,7 +2800,8 @@ var Gt = {
           continue;
         }
         let r = t.userData.leaving || n.off ? 0 : n.intensity * Wt * (n.flicker ? ct.flicker.value : 1);
-        (t.intensity = j(t.intensity, r, 2.2, e)),
+        // rising lights ramp in over at least 0.6 s (exponential easing made the first frame the biggest jump)
+        (t.intensity = r > t.intensity ? Math.min(j(t.intensity, r, 2.2, e), t.intensity + (r * e) / 0.6) : j(t.intensity, r, 2.2, e)),
           t.position.copy(n.position),
           t.color.set(n.color),
           (t.distance = n.distance),
@@ -5404,7 +5420,7 @@ var Fn = class {
       ),
       (this.smokeMat = new ie({
         uniforms: { map: { value: mt() }, opacity: { value: 1 }, scale: ct.pointScale },
-        vertexShader: `uniform float scale; attribute float aAlpha; attribute float aSize; varying float vA; void main(){ vA=aAlpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; gl_PointSize=aSize*0.11*scale/max(0.2,-mv.z); }`,
+        vertexShader: `uniform float scale; attribute float aAlpha; attribute float aSize; varying float vA; void main(){ vA=aAlpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; float s=aSize*0.11*scale/max(0.2,-mv.z); gl_PointSize=max(s,1.5); vA*=min(1.0,(s/1.5)*(s/1.5)); }`,
         fragmentShader: `uniform sampler2D map; uniform float opacity; varying float vA; void main(){ vec4 c=texture2D(map,gl_PointCoord); gl_FragColor=vec4(vec3(1.0,0.93,0.8)*c.rgb, c.a*vA*opacity*0.11); if(gl_FragColor.a<0.004) discard; }`,
         transparent: !0,
         depthWrite: !1,
@@ -5975,7 +5991,7 @@ var Rn = new D(),
         }),
         t.monkey.gesture(`excited`),
         t.monkey.look(null),
-        t.ui.toast(`The gold cools into the frame of a flower.`, 3.5),
+        e.nar(`nar_workshop_cooled`, null, s(`strike`)),
         (this.step = `strike`),
         e.nar(`nar_workshop_strike`, null, s(`strike`));
       for (let i = 0; i < 3; i++) {
@@ -6017,7 +6033,7 @@ var Rn = new D(),
           this.hammer.position.lerpVectors(o, a, e), (this.hammer.rotation.z = -0.9 * (1 - e));
         });
       }
-      t.ui.toast(`Each strike coaxes a blossom from the metal.`, 3.5),
+      e.nar(`nar_workshop_petals`, null, s(`engrave`)),
         (this.step = `engrave`),
         e.objective(`Hold and trace the dotted vein to engrave the leaf`, null),
         e.nar(`nar_workshop_engrave`, null, s(`engrave`)),
@@ -6075,7 +6091,7 @@ var Rn = new D(),
         }),
         await P(1, (e) => cuffAssemble(this.pieceModel, 0.88 + 0.06 * e)),
         t.monkey.gesture(`look_around`),
-        t.ui.toast(`Every leaf now carries the line of a maker’s hand.`, 3.5),
+        e.nar(`nar_workshop_veined`, null, () => this.step === `blossom` || this.step === `set`),
         (this.step = `blossom`),
         e.objective(`Pick up the gold blossom`, null),
         e.nar(`nar_workshop_blossom`, () => t.monkey.look(this.pearl.getWorldPosition(new D())), () => this.step === `blossom` || this.step === `set`),
@@ -6123,7 +6139,7 @@ var Rn = new D(),
         t.xr.pulseAll(0.4, 40),
         await P(1.2, (e) => cuffAssemble(this.pieceModel, 0.94 + 0.06 * e)),
         r.play(`sparkle`, { position: a, volume: 0.6 }),
-        t.ui.toast(`Set by hand, the blossom holds. The cuff is whole.`, 4),
+        e.nar(`nar_workshop_set`),
         this.burst(this.piece.position.clone(), 30),
         t.monkey.look(null),
         (this.step = `done`),
@@ -6262,6 +6278,27 @@ var Rn = new D(),
     nar(e, t, n) {
       return this.narrator.line(e, t, n);
     }
+    // In a headset, a sudden change of position (boarding or leaving the carpet) happens inside a quick fade through
+    // black, the comfortable way to move someone in VR. On a screen `e` just runs.
+    async blink(e) {
+      let t = this.G;
+      if (!t.xr.session) return e?.();
+      this.blinkMesh ||
+        ((this.blinkMesh = new S(
+          new T(0.4, 16, 10),
+          new c({ color: `#000000`, transparent: !0, opacity: 0, side: 1, depthTest: !1, depthWrite: !1 }),
+        )),
+        (this.blinkMesh.renderOrder = 1e4),
+        (this.blinkMesh.frustumCulled = !1),
+        t.camera.add(this.blinkMesh));
+      let n = this.blinkMesh.material;
+      await P(0.12, (e) => (n.opacity = e), (e) => e), e?.(), await N(0.08), P(0.2, (e) => (n.opacity = 1 - e), (e) => e);
+    }
+    // For a line about something the visitor just did: still worth saying for `e` seconds, then skipped.
+    fresh(e = 12) {
+      let t = this.G.clock.time;
+      return () => this.G.clock.time - t < e;
+    }
     hint(e, t = 4) {
       this.G.ui.toast(e, t);
     }
@@ -6283,6 +6320,10 @@ var Rn = new D(),
         t.ui.objective(``, ``),
         t.audio.stopSpeech(),
         this.narrator.reset(),
+        // a new playthrough hears every explainer again
+        (this.cuffVoiced = !1),
+        t.areas.souk.kp?.said?.clear(),
+        t.areas.gallery.displays.forEach((e) => (e.voiced = !1)),
         (t.player.mount = null),
         (t.player.frozen = !1),
         (t.camera.position.y = t.xr.session ? 0 : 1.62),
@@ -6474,6 +6515,7 @@ var Rn = new D(),
               let i = !this.found.has(t.name);
               this.found.add(t.name),
                 this.inspector.open(t.obj, t, { size: t.size || 0.18, ptr: r }),
+                i && CURIO_LINES[t.name] && this.nar(CURIO_LINES[t.name], null, this.fresh()),
                 i && setTimeout(() => e.ui.toast(`Curiosities found · ${this.found.size} of ${n.length}`, 3), 900);
             },
           });
@@ -6666,6 +6708,7 @@ var Rn = new D(),
         (t.sitting = !0),
         t.play(`idle`),
         this.nar(`nar_welcome_1`),
+        this.nar(`nar_welcome_hall`, null, () => !this.cinematic),
         await N(e.settings.reduced ? 0.6 : 2.4),
         t.stand(),
         t.chitter(1),
@@ -6740,6 +6783,7 @@ var Rn = new D(),
         await Ge(() => e.player.position.z < 1.4);
     }
     async souk() {
+      this.soukShimmer = !1;
       let e = this.G,
         { monkey: t, audio: n } = e,
         r = e.areas.souk;
@@ -6762,6 +6806,7 @@ var Rn = new D(),
           i.rotation.y = e * 1.4;
         }),
         this.nar(`nar_souk_2`),
+        this.nar(`nar_souk_world`, null, () => !this.soukShimmer),
         await N(1.6),
         t.look(null)),
         t.face(e.player.head(V)),
@@ -6774,6 +6819,7 @@ var Rn = new D(),
         n.play(`sparkle`, { position: a, volume: 0.5 }),
         t.face(a),
         t.look(a),
+        (this.soukShimmer = !0),
         this.nar(`nar_souk_3`),
         await t.gesture(`look_around`),
         await N(0.8),
@@ -6806,12 +6852,13 @@ var Rn = new D(),
       for (let t of this.pending) e.interactions.remove(t);
       this.objective(``, null), this.cine(!0), await this.guide.whenBoarded();
       let a = !!e.xr.session;
-      (r.mount = { object: i, offset: R(0, 0.02, 0.55) }),
-        a
-          ? (r.head(V), (r.rig.position.y = i.position.y))
-          : P(1.2, (t) => {
-              e.camera.position.y = 1.62 - t * 0.5;
-            }),
+      await this.blink(() => {
+        (r.mount = { object: i, offset: R(0, 0.02, 0.55) }), a && (r.head(V), (r.rig.position.y = i.position.y));
+      }),
+        a ||
+          P(1.2, (t) => {
+            e.camera.position.y = 1.62 - t * 0.5;
+          }),
         this.look(R(0, 3, -60), 1.2, 3),
         n.play(`carpet_rise`, { volume: 0.8 }),
         n.ambience(`amb_flight`, 0.9),
@@ -6852,6 +6899,7 @@ var Rn = new D(),
             r > 0.3 && !c.b && ((c.b = !0), t.look(R(15, 8, -80)), t.gesture(`point`)),
             r > 0.42 && !c.c && ((c.c = !0), t.look(null), n.play(`cloth_flutter`, { volume: 0.6 }), this.nar(`nar_carpet_3`)),
             r > 0.62 && !c.d && ((c.d = !0), n.play(`cloth_flutter`, { volume: 0.5 })),
+            r > 0.6 && !c.w && ((c.w = !0), this.nar(`nar_carpet_world`, null, () => !!e.player.mount)),
             r > 0.8 && !c.e && ((c.e = !0), t.gesture(`excited`));
         },
         (e) => He(e),
@@ -6866,10 +6914,11 @@ var Rn = new D(),
         (r.mount = null);
       let l = R(0, 0, -107.4);
       a
-        ? (r.head(V), (r.rig.position.x += l.x - V.x), (r.rig.position.z += l.z - V.z), (r.rig.position.y = 0))
-        : (r.rig.position.set(l.x, 0, l.z),
+        ? await this.blink(() => (r.head(V), (r.rig.position.x += l.x - V.x), (r.rig.position.z += l.z - V.z), (r.rig.position.y = 0)))
+        : // step off the carpet over a moment rather than jumping to the landing spot
+          ((c.off = r.rig.position.clone()),
           P(0.8, (t) => {
-            e.camera.position.y = 1.12 + t * 0.5;
+            r.rig.position.lerpVectors(c.off, l, t), (e.camera.position.y = 1.12 + t * 0.5);
           })),
         (r.groundY = 0),
         (this.guide.flying = !1),
@@ -6921,7 +6970,7 @@ var Rn = new D(),
             position: t.pos,
             radius: 2.4,
             update: (e) => {
-              e > 0.2 && !c.has(t.label) && this.chapter === `workshop` && (c.add(t.label), this.hint(s[t.label], 5));
+              e > 0.2 && !c.has(t.label) && this.chapter === `workshop` && (c.add(t.label), this.nar(`nar_workshop_${t.label}`, null, () => !this.craft.step));
             },
           });
       await t.walk([R(1.6, 0, -125.4), R(0.9, 0, -126.2)], { lead: { wait: 6, resume: 3.6 } }),
@@ -6960,6 +7009,7 @@ var Rn = new D(),
         await Ge(() => e.player.position.z < -136.3);
     }
     async gallery() {
+      this.atPedestal = !1;
       let e = this.G,
         { monkey: t, audio: n } = e,
         r = e.areas.gallery;
@@ -6968,6 +7018,7 @@ var Rn = new D(),
         n.ambience(`amb_gallery`, 0.9),
         this.objective(`Explore the collection`, null),
         this.nar(`nar_gallery_1`),
+        this.nar(`nar_gallery_world`, null, () => !this.atPedestal),
         this.nar(`nar_gallery_2`, null, () => i < 2);
       let i = 0,
         a = r.displays.map((t, r) => {
@@ -6983,6 +7034,7 @@ var Rn = new D(),
                 (a.done = !0),
                 this.inspector.open(t.obj, t, { size: 0.24, ptr: e }),
                 n.play(`sparkle`, { volume: 0.25 }),
+                !t.voiced && PIECE_LINES[t.id] && ((t.voiced = !0), this.nar(PIECE_LINES[t.id], null, this.fresh())),
                 this.G.monkey.admire(t.pos);
             },
           });
@@ -7005,6 +7057,7 @@ var Rn = new D(),
         this.objective(``, null),
         e.trail.show(!1),
         this.cine(!0, R(0, 1.15, z.galleryPedestal.z)),
+        (this.atPedestal = !0),
         n.play(`discovery`, { position: R(0, 1.2, z.galleryPedestal.z), volume: 0.9 }),
         this.nar(`nar_gallery_3`),
         await t.gesture(`surprised`),
@@ -7038,17 +7091,20 @@ var Rn = new D(),
         await Ge(() => e.player.position.z < -166.6);
     }
     async desert() {
+      this.trailGone = !1;
       let e = this.G,
         { monkey: t, audio: n } = e;
       e.nav.open(`galleryExit`), n.music(`mus_desert`, 0.75), n.ambience(`amb_desert`, 1);
       let r = { route: [30, 37], height: 0.45, ground: !0 };
       this.objective(`Follow the golden trail across the sand`, R(z.digSpot.x, 0, z.digSpot.z + 1), r),
         this.nar(`nar_desert_1`),
+        this.nar(`nar_desert_world`, null, () => !this.trailGone),
         await t.walk([B(31)], { lead: { wait: 7, resume: 4 } }),
         t.face(B(33)),
         await t.gesture(`look_around`),
         await t.walk([B(32), B(33)], { lead: { wait: 7, resume: 4 } }),
         this.objective(`The trail has vanished beneath the dunes…`, null),
+        (this.trailGone = !0),
         e.trail.show(!1),
         this.nar(`nar_desert_2`),
         await t.gesture(`look_around`),
@@ -7236,7 +7292,10 @@ var Rn = new D(),
           label: `Hold ${bn.name}`,
           range: 3.5,
           onSelect: async (e) => {
-            (u = !1), await this.inspector.open(this.jewel, bn, { size: 0.26, ptr: e }), (u = !0);
+            (u = !1),
+              this.cuffVoiced || ((this.cuffVoiced = !0), this.nar(`nar_finale_cuff`, null, this.fresh())),
+              await this.inspector.open(this.jewel, bn, { size: 0.26, ptr: e }),
+              (u = !0);
           },
         }),
         (this.musicLock = !1),

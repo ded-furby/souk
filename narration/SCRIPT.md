@@ -103,4 +103,38 @@ Every line below already plays in the game as a subtitle, at a calm reading pace
 | `finale6` | Genie | She bows | This is the work of Kavya Potluri. And now, it is part of your story too. |
 | `nar_finale_2` | Storyteller | The title appears; the visitor can hold the cuff | Hold the ear cuff and look as long as you like. The souk is yours to wander. |
 
-The script runs to about 600 words, roughly 4 to 5 minutes of speech across the whole journey. To change a line, edit it in `src/story.js` (the Genie's own lines are in `src/app.js`) and update this file to match.
+## Take 2 · The world explained
+
+Added after the first recording session. These 27 Storyteller lines explain each world and voice the things a visitor meets: the souk's curiosities, lanterns, boxes and carpets, each artisan in the workshop, and each piece in the gallery. A line about something the visitor did is skipped if it couldn't play within a few seconds, so it never lags the picture. Record them as one take, in this order, with the Storyteller's voice. Cut the take with `tools/voice/split.py … --take=2`; `tools/voice/align.py` gives word-accurate cut points.
+
+| Line id | Voice | When it plays | Line |
+|---|---|---|---|
+| `nar_welcome_hall` | Storyteller | Right after the opening line, while the monkey sits by the lamp | This is the entrance hall of the old city. For centuries, every traveller who came looking for gold passed beneath these arches. |
+| `nar_souk_world` | Storyteller | After the monkey spins the brass ornament, walking deeper into the souk | Every stall here belongs to a family of makers — brass-beaters, potters, pearl-stringers — and each has kept its craft alive for generations. |
+| `nar_souk_brass` | Storyteller | The visitor first picks up the chased brass ornament | A chased brass ornament. Hammered from a single sheet, then shaped with a blunt tool, one small dent at a time. |
+| `nar_souk_oillamp` | Storyteller | The visitor first picks up the oil lamp | An oil lamp, spun on a lathe from one disc of brass. The spout is soldered on, and the seam hidden with a file. |
+| `nar_souk_bowl` | Storyteller | The visitor first picks up the glazed bowl | A glazed bowl, thrown on a kick wheel. The copper in its glaze is what the kiln turns this deep sea-green. |
+| `nar_souk_pearls` | Storyteller | The visitor first picks up the seed-pearl strand | A strand of seed pearls. Each one is drilled by hand and knotted on silk, so a broken thread never loses more than one. |
+| `nar_souk_scoop` | Storyteller | The visitor first picks up the spice scoop | A spice scoop: copper beaten into a cup over a wooden form, with a handle of olive wood worn smooth by years of use. |
+| `nar_souk_lantern` | Storyteller | The visitor first brightens a lantern | Each lantern is pierced by hand, hole by hole, so its light falls across the stone in patterns. |
+| `nar_souk_box` | Storyteller | The visitor first opens a jewellery box | Jewellers keep their finest pieces in boxes like this, lined in velvet and closed with brass. |
+| `nar_souk_carpet` | Storyteller | The visitor first selects a carpet on a stall | Every knot in this carpet was tied by hand. A single rug can take a weaver a whole season. |
+| `nar_carpet_world` | Storyteller | Late in the flight, before the carpet descends | From up here you can see how the city grew around its craft: the souk at its heart, the workshops below, and the desert waiting beyond. |
+| `nar_workshop_shaping` | Storyteller | Walking up to the shaping bench | Here, the shaping. Thin gold is coaxed into petals with a small hammer. |
+| `nar_workshop_engraving` | Storyteller | Walking up to the engraving bench | The engraver cuts every leaf vein by hand, with a fine steel graver. |
+| `nar_workshop_setting` | Storyteller | Walking up to the setting bench | And the setter pushes tiny claws over each pearl, to hold it for a lifetime. |
+| `nar_workshop_cooled` | Storyteller | The poured gold cools in the mould | The gold cools into the frame of a flower. |
+| `nar_workshop_petals` | Storyteller | After the third hammer strike | There — the petals are taking shape. |
+| `nar_workshop_veined` | Storyteller | The leaf vein is engraved | Every leaf now carries the line of a maker's hand. |
+| `nar_workshop_set` | Storyteller | The blossom is set on the cuff | Set by hand, the blossom holds. |
+| `nar_gallery_world` | Storyteller | Entering the gallery, after its opening line | Every piece here began as a drawing, then passed through the same steps you have just tried: pouring, shaping, engraving and setting. |
+| `nar_gallery_mask` | Storyteller | The visitor holds the Filigree Mask | The Filigree Mask. Gold wire flows from the bridge of the nose into a lace of buds, leaves and granulation, with crimped roses at the jaw. |
+| `nar_gallery_crown` | Storyteller | The visitor holds the Floral Crown | The Floral Crown: a halo of gold roses, beaded sprays and veined leaves, rising from a single slim band. |
+| `nar_gallery_glasses` | Storyteller | The visitor holds the Filigree Sunglasses | The Filigree Sunglasses. Round dark lenses framed in gold, wreathed in leaves and buds, with a granulated medallion at the bridge. |
+| `nar_gallery_buncage` | Storyteller | The visitor holds the Filigree Bun Cage | The Filigree Bun Cage: an openwork dome of gold leaves, florets and bead sprays, crowned by a winged creature. |
+| `nar_gallery_armour` | Storyteller | The visitor holds the Filigree Finger Armour | The Filigree Finger Armour. An openwork shield for the index finger, and fine vine rings for the others, ending in bead-tipped tendrils. |
+| `nar_gallery_study` | Storyteller | The visitor holds the maker's drawing of the ear cuff | The maker's own drawing of the Floral Ear Cuff — the piece that belongs on the empty pedestal. |
+| `nar_desert_world` | Storyteller | Stepping out onto the sand, after its opening line | Long ago, caravans carried the souk's treasures across these dunes. The sand keeps what the wind takes, and gives it back to those who look closely. |
+| `nar_finale_cuff` | Storyteller | The visitor holds the restored ear cuff | The Floral Ear Cuff: gold leaves, blossoms and beaded sprays, climbing the ear from a single sculpted cuff. |
+
+The script runs to about 1,100 words in all, roughly 8 minutes of speech, though no visitor hears every line: the explainers depend on what they pick up and explore. To change a line, edit it in `src/story.js` (the Genie's own lines are in `src/app.js`) and update this file to match.
