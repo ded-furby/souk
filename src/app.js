@@ -6899,7 +6899,7 @@ var Rn = new D(),
             r > 0.3 && !c.b && ((c.b = !0), t.look(R(15, 8, -80)), t.gesture(`point`)),
             r > 0.42 && !c.c && ((c.c = !0), t.look(null), n.play(`cloth_flutter`, { volume: 0.6 }), this.nar(`nar_carpet_3`)),
             r > 0.62 && !c.d && ((c.d = !0), n.play(`cloth_flutter`, { volume: 0.5 })),
-            r > 0.6 && !c.w && ((c.w = !0), this.nar(`nar_carpet_world`, null, () => !!e.player.mount)),
+            r > 0.6 && !c.w && ((c.w = !0), this.nar(`nar_carpet_world`, null, () => !!this.G.player.mount)),
             r > 0.8 && !c.e && ((c.e = !0), t.gesture(`excited`));
         },
         (e) => He(e),
