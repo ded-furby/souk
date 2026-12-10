@@ -251,7 +251,15 @@ export function dressSouk({ props, group, rows, bays, left, right, M, seed = 130
     }
     if (type === 'textiles' || type === 'cushions') {
       const c = place('prop-carpet-flat', s * 2.15, 0.012, z + 0.05, Math.PI / 2 + (r() - 0.5) * 0.12, true);
-      c.traverse((m) => { if (m.isMesh && /Carpet/.test(m.material.name)) m.material = m.material.clone(); });
+      // the hover glow is set up here, before the shaders are compiled, so the carpet's shader never rebuilds mid-game
+      c.traverse((m) => {
+        if (!m.isMesh || !/Carpet/.test(m.material.name)) return;
+        m.material = m.material.clone();
+        m.material.emissiveMap = m.material.map;
+        m.material.emissive.set('#fff1d6');
+        m.material.emissiveIntensity = 0;
+        m.material.userData.kpEmissive = true;
+      });
       kp.carpets.push({ obj: c, glow: 0, hover: false, pos: c.position.clone() });
       if (type === 'textiles') {
         place('prop-textile-stack', s * 2.85, 0, z + 0.2, face(s) + (r() - 0.5) * 0.4);
@@ -410,8 +418,9 @@ export function enrichSouk(B, { M, props, group, rows, bays, left, right, seed =
 
       // layered rugs at the stall front (textile and cushion stalls already have their own carpet there)
       if (type !== 'textiles' && type !== 'cushions') {
-        B.rug(s * 2.2, 0.002, zc + (r() - 0.5) * 0.3, 2.3, 1.15, Math.PI / 2 + (r() - 0.5) * 0.08, group, floorRugs[t % floorRugs.length]);
-        if (r() < 0.6) B.rug(s * 2.05, 0.008, zc + (r() - 0.5) * 0.8, 1.3, 0.8, Math.PI / 2 + (r() - 0.5) * 0.5, group, floorRugs[(t + 1) % floorRugs.length]);
+        // (layered rugs sit 1.8 cm apart: a headset's depth buffer can't tell a few millimetres apart, and they flickered)
+        B.rug(s * 2.2, 0.004, zc + (r() - 0.5) * 0.3, 2.3, 1.15, Math.PI / 2 + (r() - 0.5) * 0.08, group, floorRugs[t % floorRugs.length]);
+        if (r() < 0.6) B.rug(s * 2.05, 0.022, zc + (r() - 0.5) * 0.8, 1.3, 0.8, Math.PI / 2 + (r() - 0.5) * 0.5, group, floorRugs[(t + 1) % floorRugs.length]);
       }
 
       // the bare back wall: a hanging carpet where there is room, otherwise a row of hammered plates up high
@@ -509,11 +518,7 @@ export function soukTick(kp, dt, head, glassIntensity) {
   for (const c of kp.carpets) {
     c.glow += ((c.hover ? 1 : 0) - c.glow) * Math.min(1, dt * 5);
     c.obj.traverse((m) => {
-      if (!m.isMesh || !/Carpet/.test(m.material.name)) return;
-      m.material.emissiveMap = m.material.map;
-      m.material.emissive.set('#fff1d6');
-      m.material.emissiveIntensity = 0.32 * c.glow;
-      if (!m.material.userData.kpEmissive) (m.material.userData.kpEmissive = true), (m.material.needsUpdate = true);
+      if (m.isMesh && /Carpet/.test(m.material.name)) m.material.emissiveIntensity = 0.32 * c.glow;
     });
   }
   for (const a of kp.anims) if (a(dt)) kp.anims.delete(a);

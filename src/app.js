@@ -2856,7 +2856,9 @@ function Yt(e, t, n) {
   let i = 5.3,
     a = 1.2,
     o = 16.8;
-  e.block(-5.3, a, i, o, -0.2, 0, t.floorDark);
+  // Starts where the souk floor ends (z 1.5). It used to overlap it by 30 cm at the same height, and the two floors
+  // flickered against each other right at the threshold of the first room.
+  e.block(-5.3, 1.5, i, o, -0.2, 0, t.floorDark);
   for (let n of [-1, 1]) e.box(0.04, 0.012, 13, n * 1.45, 0.006, 8.6, t.brass);
   for (let n of [-1, 1]) e.block(n * i, a, n * 5.8999999999999995, o, 0, 8, t.stone);
   e.block(-5.3 - 0.6, o, 5.8999999999999995, 17.400000000000002, 0, 8, t.stone);
@@ -2917,7 +2919,8 @@ function Yt(e, t, n) {
       for (let i = 0; i < 2; i++)
         e.sphere(0.22, n * 4.9799999999999995, 0.66, r - 0.5 + i, t.velvetRed, 12).scale.set(0.5, 0.9, 1.2);
     }
-  e.rug(0, 0, 11.6, 2.4, 6.6), e.rug(0, 0, 7, 3.2, 3.2, Math.PI / 4);
+  // The diamond rug under the lamp overlaps the long runner: it lies 1.6 cm higher so the two never flicker.
+  e.rug(0, 0, 11.6, 2.4, 6.6), e.rug(0, 0.016, 7, 3.2, 3.2, Math.PI / 4);
   for (let n of [-1, 1])
     e.vase(n * 2.9, 0, 3.2, 0, 2.4, t.brass),
       e.vase(n * 3.6, 0, 3, 2, 1.6, t.brassDark),
@@ -7639,6 +7642,23 @@ async function br() {
     await W.compileAsync(ar, G);
   } catch {
     W.compile(ar, G);
+  }
+  // Draw the whole world once, off-screen, with nothing hidden or culled, so every texture and mesh is already on
+  // the GPU before the journey starts. Otherwise the first glimpse of a new area or of the Genie uploads them on the
+  // spot and the game stalls for a moment.
+  {
+    let e = [],
+      t = [];
+    ar.traverse((n) => {
+      n.visible || (e.push(n), (n.visible = !0)), n.frustumCulled && (t.push(n), (n.frustumCulled = !1));
+    });
+    let n = new be(64, 64);
+    try {
+      W.setRenderTarget(n), W.render(ar, G);
+    } catch {}
+    W.setRenderTarget(null), n.dispose();
+    for (let t of e) t.visible = !1;
+    for (let e of t) e.frustumCulled = !0;
   }
   (mr.current = null), (_r = !0);
 }
